@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Image Upload Feature – Fakeha Amreen</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Image Upload Feature</h1>
+    <p>Author: <strong>Fakeha Amreen</strong> — Multer backend + React preview & display</p>
+  </header>
+
+  <section>
+    <h2>📌 Project Summary</h2>
+    <p>
+      This feature allows users to upload images to a Node/Express server using <strong>Multer</strong>. 
+      The React frontend previews selected images before upload and displays uploaded images after a successful response.
+    </p>
+  </section>
+
+  <section>
+    <h2>🗂 File Structure</h2>
+    <pre>
+image-upload/
+├─ server/
+│  ├─ server.js
+│  └─ uploads/         (auto-created: stores uploaded images)
+├─ client/
+│  └─ ImageUpload.jsx  (React component)
+├─ README.md
+    </pre>
+  </section>
+
+  <section>
+    <h2>🚀 Express + Multer (server/server.js)</h2>
+    <p>Use this backend code (Node, Express, Multer). It saves images to <code>/uploads</code> and serves them.</p>
+    <pre>
+const express = require('express');
+const multer = require('multer');
+const path = require('path');
+const cors = require('cors');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Storage config
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, './uploads/');
+  },
+  filename: function (req, file, cb) {
+    const unique = Date.now() + '-' + Math.round(Math.random()*1e9);
+    cb(null, unique + path.extname(file.originalname));
+  }
+});
+
+// File filter (images only)
+function fileFilter(req, file, cb) {
+  const allowed = /jpeg|jpg|png|gif/;
+  const ext = allowed.test(path.extname(file.originalname).toLowerCase());
+  const mime = allowed.test(file.mimetype);
+  if (ext && mime) cb(null, true);
+  else cb(new Error('Only image files are allowed'), false);
+}
+
+const upload = multer({ storage, fileFilter, limits: { fileSize: 5 * 1024 * 1024 } }); // 5MB
+
+// Serve uploaded files statically
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Single image upload endpoint
+app.post('/api/upload', upload.single('image'), (req, res) => {
+  if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+  const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+  res.status(201).json({ message: 'Upload successful', fileUrl });
+});
+
+// Start server
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`Server listening on http://localhost:${PORT}`));
+    </pre>
+  </section>
+
+  <section>
+    <h2>⚛️ React: Image preview + upload (client/ImageUpload.jsx)</h2>
+    <p>Single-file React component to preview selected image and upload it via <code>fetch</code> or <code>axios</code>.</p>
+    <pre>
+import React, { useState } from 'react';
+
+function ImageUpload() {
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [uploadedUrl, setUploadedUrl] = useState('');
+
+  function handleFileChange(e) {
+    const selected = e.target.files[0];
+    if (!selected) return;
+    setFile(selected);
+
+    const reader = new FileReader();
+    reader.onload = () => setPreview(reader.result);
+    reader.readAsDataURL(selected);
+  }
+
+  async function handleUpload(e) {
+    e.preventDefault();
+    if (!file) return alert('Choose an image first');
+
+    const form = new FormData();
+    form.append('image', file);
+
+    try {
+      const res = await fetch('http://localhost:5000/api/upload', {
+        method: 'POST',
+        body: form
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setUploadedUrl(data.fileUrl);
+        alert('Uploaded successfully');
+      } else {
+        alert(data.message || 'Upload failed');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Server error');
+    }
+  }
+
+  return (
+    <div className="image-upload">
+      <h3>Preview & Upload</h3>
+      <form onSubmit={handleUpload}>
+        <input type="file" accept="image/*" onChange={handleFileChange} />
+        {preview && (
+          <div className="preview">
+            <img src={preview} alt="preview" />
+          </div>
+        )}
+        <button type="submit">Upload</button>
+      </form>
+
+      {uploadedUrl && (
+        <div className="uploaded">
+          <p>Uploaded image:</p>
+          <img src={uploadedUrl} alt="uploaded" />
+          <p><a href={uploadedUrl} target="_blank">Open in new tab</a></p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default ImageUpload;
+    </pre>
+  </section>
+
+  <section>
+    <h2>🔧 How to run locally (quick)</h2>
+    <ol>
+      <li>Server: <code>npm init -y</code>, <code>npm i express multer cors</code>. Save the server file as <code>server.js</code>. Create an empty <code>uploads/</code> folder.</li>
+      <li>Start server: <code>node server.js</code> (or use nodemon).</li>
+      <li>Client: Add the React component inside your React app, ensure CORS is allowed, run <code>npm start</code>.</li>
+      <li>Open app → choose an image → preview → upload → see uploaded image displayed.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>🧪 Postman testing</h2>
+    <ol>
+      <li>POST <code>http://localhost:5000/api/upload</code></li>
+      <li>Body → form-data → key: <code>image</code> (type: File) → choose image file</li>
+      <li>Send → response contains <code>fileUrl</code></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>⚠️ Notes & best practices</h2>
+    <ul>
+      <li>Validate file type and size on server (example included).</li>
+      <li>Store filenames safely; use unique names to avoid collisions.</li>
+      <li>In production, consider cloud storage (S3 / Cloudinary) instead of local disk.</li>
+      <li>Protect upload route (authentication) when required.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>© 2025 Fakeha Amreen · Image Upload Feature Documentation</p>
+  </footer>
+</body>
+</html>
